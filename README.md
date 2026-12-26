@@ -16,3 +16,7 @@ Coloque todos os arquivos desta pasta na raiz do repositório do GitHub Pages (i
 Gravações reais da flauta do **Versilian Studio Community Sample Library 2** (CC0 / domínio público), obtidas pelo repositório
 [tonejs-instruments](https://github.com/nbrosowsky/tonejs-instruments) (MIT), processadas para 22,05 kHz com loop pitch-sincronizado.
 Estão embutidas no `index.html`, então o app funciona offline depois da primeira visita.
+
+## Modo leve e offline
+- **Modo leve ⚡**: liga sozinho em celular fraco (memória ≤ 2 GB ou ≤ 4 núcleos), pelo botão ⚡ na barra ou com `?lite=1` no endereço (`?lite=0` desliga naquela visita). Desliga animações/transições/sombras, tira a reverberação e o "drift" ao vivo, anima o cursor a ~30 quadros/s e só decodifica as amostras ao tocar. A exportação WAV mantém reverberação e drift.
+- **Offline**: as amostras da flauta estão embutidas no `index.html` (sem samples externos, logo sem botão de baixar áudios). O único arquivo externo é o VexFlow (partitura em PDF), agora pré-guardado em cache separado preservado entre atualizações, para a partitura funcionar offline já depois da primeira visita.

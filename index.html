@@ -9,10 +9,24 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Flutecrafter">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<script>
+/* Modo leve (padrão Piano): automático em aparelho fraco, botão ⚡ ou ?lite=1 */
+window.LITE=(function(){try{
+  var q=new URLSearchParams(location.search).get('lite');
+  if(q==='1')return true; if(q==='0')return false;
+  var saved=localStorage.getItem('flauta-crafter-lite');
+  if(saved==='1')return true; if(saved==='0')return false;
+  return (navigator.deviceMemory&&navigator.deviceMemory<=2)||(navigator.hardwareConcurrency&&navigator.hardwareConcurrency<=4);
+}catch(e){return false;}})();
+if(window.LITE)document.documentElement.classList.add('lite');
+window.toggleLite=function(){try{localStorage.setItem('flauta-crafter-lite',window.LITE?'0':'1');}catch(e){}
+  var u=new URL(location.href); u.searchParams.delete('lite'); location.href=u.toString();};
+</script>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <style>
+html.lite *,html.lite *::before,html.lite *::after{animation:none!important;transition:none!important;backdrop-filter:none!important;box-shadow:none!important;text-shadow:none!important}
   :root{
     --bg:#1d1013; --panel:#2a171a; --panel2:#341d20; --line:#4f2f35;
     --gold:#b0f287; --amber:#c9f9a8; --brass:#5d9a45; --text:#f1e6e8; --muted:#aa8f96;
@@ -210,6 +224,7 @@
     <button id="installBtn" class="gold" hidden aria-label="Instalar aplicativo">📲<span class="lbl"> Instalar</span></button>
     <button id="adjBtn" title="Ajustes e exportação" aria-label="Ajustes">⚙<span class="lbl"> Ajustes</span></button>
     <button id="helpBtn" title="Como usar" aria-label="Como usar">❓<span class="lbl"> Ajuda</span></button>
+    <button id="liteBtn" title="Modo leve (celular fraco)" aria-label="Modo leve">⚡</button>
   </div>
   <div id="status">Preparando a flauta…</div>
 
@@ -507,7 +522,7 @@ window.FLUTE_SAMPLES={"v":1,"sr":22050,"roots":[[69,19847,63927,"AAD7//j/+P/6///
 
   /* ---------- áudio ---------- */
   function ensureCtx(){
-    if(!ctx){ ctx = new (window.AudioContext || window.webkitAudioContext)(); }
+    if(!ctx){ ctx = new (window.AudioContext || window.webkitAudioContext)(window.LITE ? {latencyHint:'playback'} : undefined); }
     if(ctx.state === 'suspended') ctx.resume();
     return ctx;
   }
@@ -539,7 +554,8 @@ window.FLUTE_SAMPLES={"v":1,"sr":22050,"roots":[[69,19847,63927,"AAD7//j/+P/6///
     return buf;
   }
   class FluteEngine{
-    constructor(actx, dest, vol){
+    constructor(actx, dest, vol, lite){
+      this.lite = !!lite; // modo leve ao vivo: sem reverberação (exportação WAV não usa)
       this.c = actx; this.voices = new Set();
       this.bufs = decodeSamples().map(s => {
         const b = actx.createBuffer(1, s.data.length, SAMPLES.sr); b.copyToChannel(s.data, 0);
@@ -552,9 +568,9 @@ window.FLUTE_SAMPLES={"v":1,"sr":22050,"roots":[[69,19847,63927,"AAD7//j/+P/6///
       this.bus = actx.createGain(); this.bus.gain.value = 1.5;
       const dry = actx.createGain(); dry.gain.value = 0.86;
       const wet = actx.createGain(); wet.gain.value = 0.2;
-      const conv = actx.createConvolver(); conv.buffer = makeIR(actx);
       this.bus.connect(dry); dry.connect(this.master);
-      this.bus.connect(conv); conv.connect(wet); wet.connect(this.master);
+      if(!this.lite){ const conv = actx.createConvolver(); conv.buffer = makeIR(actx);
+        this.bus.connect(conv); conv.connect(wet); wet.connect(this.master); }
     }
     setVolume(v){ this.master.gain.value = v; }
     play(midi, when, dur, vib, o){
@@ -592,7 +608,7 @@ window.FLUTE_SAMPLES={"v":1,"sr":22050,"roots":[[69,19847,63927,"AAD7//j/+P/6///
         lfo.start(when); lfo.stop(end + R + 0.02);
       }
       let drift = null;
-      if(o.human !== false && dur > 1.2){        // notas longas nunca ficam "paradas": leve deriva de volume e afinação, como o sopro real
+      if(!this.lite && o.human !== false && dur > 1.2){        // notas longas nunca ficam "paradas": leve deriva de volume e afinação, como o sopro real
         drift = a.createOscillator(); drift.type = 'sine'; drift.frequency.value = 0.3 + Math.random() * 0.5;
         const dg = a.createGain(), dt = a.createGain();
         dg.gain.value = 0.045; dt.gain.value = 3;
@@ -639,13 +655,14 @@ window.FLUTE_SAMPLES={"v":1,"sr":22050,"roots":[[69,19847,63927,"AAD7//j/+P/6///
     if(!SAMPLES){ setStatus('As amostras da flauta não foram encontradas neste arquivo'); return null; }
     ensureCtx();
     if(!engine){
-      try{ engine = new FluteEngine(ctx, ctx.destination, +$('vol').value); }
+      try{ engine = new FluteEngine(ctx, ctx.destination, +$('vol').value, !!window.LITE); }
       catch(e){ console.error(e); setStatus('Não foi possível preparar o som'); return null; }
     }
     return engine;
   }
   function prepareSamples(){
     if(!SAMPLES){ setStatus('As amostras da flauta não foram encontradas neste arquivo'); return; }
+    if(window.LITE){ setStatus('Flauta pronta (modo leve: amostras ao tocar)', true); return; } // decodifica só ao tocar
     setTimeout(() => { try{ decodeSamples(); setStatus('Flauta real pronta', true); }catch(e){ console.error(e); setStatus('As amostras da flauta estão corrompidas'); } }, 30);
   }
 
@@ -675,8 +692,10 @@ window.FLUTE_SAMPLES={"v":1,"sr":22050,"roots":[[69,19847,63927,"AAD7//j/+P/6///
     endTimer = setTimeout(() => { if(playing){ stop(); } }, ((playEnd - startStep) * ss + 0.6) * 1000);
     cancelAnimationFrame(raf); tick();
   }
+  let liteFrame = 0;
   function tick(){
     if(!playing) return;
+    if(window.LITE && (++liteFrame % 2)){ raf = requestAnimationFrame(tick); return; } // ~30 quadros/s
     const s = startStep + Math.max(0, ctx.currentTime - startedAt) / stepSec();
     posStep = Math.min(s, playEnd);
     movePlayhead(posStep);
@@ -2105,6 +2124,9 @@ ${ring('l3', 595)}${ring('l2', 685)}${ring('l1', 775)}
   renderFing();
   build();
   updateName();
+  (function(){var b=document.getElementById('liteBtn');if(!b)return;
+  b.style.opacity=window.LITE?'1':'0.45'; b.title=window.LITE?'Modo leve ligado — tocar para desligar':'Modo leve desligado — tocar para ligar';
+  b.onclick=window.toggleLite;})();
   prepareSamples();
   $('wrap').scrollTop = (HIGH - 88) * ROWH;   // começa por volta do Mi6, no meio da extensão da flauta
   if('serviceWorker' in navigator){
